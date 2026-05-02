@@ -1,0 +1,97 @@
+/* ============================================================
+   IRCTC Tatkal Booking Assistant - Injected Styles
+   ============================================================ */
+
+/* Floating action button for quick auto-fill */
+.tatkal-fab {
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e74c3c, #c0392b);
+  color: white;
+  border: none;
+  cursor: pointer;
+  font-size: 28px;
+  box-shadow: 0 4px 15px rgba(231, 76, 60, 0.4);
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+}
+
+.tatkal-fab:hover {
+  transform: scale(1.1) rotate(10deg);
+  box-shadow: 0 6px 25px rgba(231, 76, 60, 0.6);
+}
+
+.tatkal-fab:active {
+  transform: scale(0.95);
+}
+
+/* Highlight filled fields */
+.tatkal-filled {
+  border-color: #27ae60 !important;
+  box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.2) !important;
+  background-color: #f0fff4 !important;
+}
+
+/* Success animation on auto-fill */
+@keyframes tatkal-success-flash {
+  0% { background-color: transparent; }
+  50% { background-color: rgba(39, 174, 96, 0.1); }
+  100% { background-color: transparent; }
+}
+
+.tatkal-success-flash {
+  animation: tatkal-success-flash 1s ease-in-out;
+}
+
+/* Override IRCTC's slow transitions for faster interaction */
+.ui-dropdown-panel,
+.p-dropdown-panel,
+.p-autocomplete-panel {
+  transition-duration: 0.1s !important;
+}
+
+/* Toast notification */
+.tatkal-toast {
+  position: fixed;
+  bottom: 100px;
+  right: 30px;
+  background: #333;
+  color: #fff;
+  padding: 12px 24px;
+  border-radius: 8px;
+  font-size: 14px;
+  z-index: 999999;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+  animation: tatkal-toast-in 0.3s ease-out;
+  max-width: 300px;
+}
+
+@keyframes tatkal-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tatkal-toast.success {
+  background: #27ae60;
+}
+
+.tatkal-toast.error {
+  background: #e74c3c;
+}
+
+.tatkal-toast.info {
+  background: #3498db;
+}

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IRCTC Tatkal Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🚂 Tatkal Booking Assistant</h1>
+      <p class="subtitle">Fill once, book instantly!</p>
+    </header>
+
+    <!-- Tatkal Timer -->
+    <div class="timer-section">
+      <h3>⏰ Tatkal Opens In</h3>
+      <div class="timer-row">
+        <div class="timer-block">
+          <span class="timer-label">AC Classes (10:00 AM)</span>
+          <span id="ac-timer" class="timer-value">--:--:--</span>
+        </div>
+        <div class="timer-block">
+          <span class="timer-label">Non-AC (11:00 AM)</span>
+          <span id="nonac-timer" class="timer-value">--:--:--</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab Navigation -->
+    <div class="tabs">
+      <button class="tab active" data-tab="journey">Journey</button>
+      <button class="tab" data-tab="passengers">Passengers</button>
+      <button class="tab" data-tab="payment">Payment</button>
+      <button class="tab" data-tab="settings">Settings</button>
+    </div>
+
+    <!-- Journey Details Tab -->
+    <div id="journey-tab" class="tab-content active">
+      <div class="form-group">
+        <label for="from-station">From Station</label>
+        <input type="text" id="from-station" placeholder="e.g., NEW DELHI - NDLS">
+      </div>
+      <div class="form-group">
+        <label for="to-station">To Station</label>
+        <input type="text" id="to-station" placeholder="e.g., MUMBAI CENTRAL - MMCT">
+      </div>
+      <div class="form-group">
+        <label for="journey-date">Journey Date</label>
+        <input type="date" id="journey-date">
+      </div>
+      <div class="form-group">
+        <label for="journey-class">Class</label>
+        <select id="journey-class">
+          <option value="">Select Class</option>
+          <option value="1A">First AC (1A)</option>
+          <option value="2A">Second AC (2A)</option>
+          <option value="3A">Third AC (3A)</option>
+          <option value="3E">Third AC Economy (3E)</option>
+          <option value="SL">Sleeper (SL)</option>
+          <option value="CC">AC Chair Car (CC)</option>
+          <option value="2S">Second Sitting (2S)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="journey-quota">Quota</label>
+        <select id="journey-quota">
+          <option value="TQ">Tatkal</option>
+          <option value="PT">Premium Tatkal</option>
+          <option value="GN">General</option>
+          <option value="LD">Ladies</option>
+          <option value="SS">Senior Citizen</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="train-number">Preferred Train Number (optional)</label>
+        <input type="text" id="train-number" placeholder="e.g., 12952">
+      </div>
+    </div>
+
+    <!-- Passengers Tab -->
+    <div id="passengers-tab" class="tab-content">
+      <div id="passenger-list">
+        <!-- Passenger entries will be added here -->
+      </div>
+      <button id="add-passenger" class="btn btn-secondary">
+        ➕ Add Passenger (Max 4 for Tatkal)
+      </button>
+
+      <div class="form-group" style="margin-top: 15px;">
+        <label for="mobile-number">Mobile Number</label>
+        <input type="tel" id="mobile-number" placeholder="10-digit mobile number" maxlength="10">
+      </div>
+      <div class="form-group">
+        <label>
+          <input type="checkbox" id="auto-upgrade"> Auto Upgrade
+        </label>
+      </div>
+      <div class="form-group">
+        <label>
+          <input type="checkbox" id="travel-insurance" checked> Opt out of Travel Insurance
+        </label>
+      </div>
+    </div>
+
+    <!-- Payment Tab -->
+    <div id="payment-tab" class="tab-content">
+      <div class="form-group">
+        <label for="payment-method">Preferred Payment Method</label>
+        <select id="payment-method">
+          <option value="">Select Method</option>
+          <option value="upi">UPI / BHIM</option>
+          <option value="irctc-ipay">IRCTC iPayment</option>
+          <option value="cards">Credit/Debit Card</option>
+          <option value="netbanking">Net Banking</option>
+          <option value="wallet">Wallet</option>
+        </select>
+      </div>
+      <div id="upi-details" class="payment-details" style="display:none;">
+        <div class="form-group">
+          <label for="upi-id">UPI ID</label>
+          <input type="text" id="upi-id" placeholder="yourname@upi">
+        </div>
+      </div>
+      <div class="info-box">
+        ⚠️ For security, we don't store card details. Only payment method preference is saved.
+      </div>
+    </div>
+
+    <!-- Settings Tab -->
+    <div id="settings-tab" class="tab-content">
+      <div class="form-group">
+        <label for="irctc-username">IRCTC Username</label>
+        <input type="text" id="irctc-username" placeholder="Your IRCTC username">
+      </div>
+      <div class="form-group">
+        <label>
+          <input type="checkbox" id="auto-fill-login" checked> Auto-fill login username
+        </label>
+      </div>
+      <div class="form-group">
+        <label>
+          <input type="checkbox" id="highlight-buttons" checked> Highlight booking buttons
+        </label>
+      </div>
+      <div class="form-group">
+        <label>
+          <input type="checkbox" id="auto-dismiss-alerts" checked> Auto-dismiss IRCTC alerts
+        </label>
+      </div>
+      <div class="form-group">
+        <label>
+          <input type="checkbox" id="enable-sounds"> Enable sound alerts
+        </label>
+      </div>
+
+      <!-- Profile Management -->
+      <h3>Saved Profiles</h3>
+      <div class="form-group">
+        <label for="profile-name">Profile Name</label>
+        <input type="text" id="profile-name" placeholder="e.g., Family Trip Delhi-Mumbai">
+      </div>
+      <div class="profile-actions">
+        <button id="save-profile" class="btn btn-primary">💾 Save as Profile</button>
+        <select id="load-profile">
+          <option value="">Load Profile...</option>
+        </select>
+        <button id="delete-profile" class="btn btn-danger">🗑️ Delete</button>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="action-buttons">
+      <button id="save-data" class="btn btn-primary btn-large">💾 Save All Data</button>
+      <button id="auto-fill" class="btn btn-success btn-large">🚀 AUTO-FILL NOW</button>
+    </div>
+
+    <div id="status-message" class="status-message"></div>
+
+    <footer>
+      <p>⚡ Tip: Open IRCTC before Tatkal time, save details, then click AUTO-FILL!</p>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

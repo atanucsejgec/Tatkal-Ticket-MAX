@@ -8,6 +8,7 @@
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-1A73E8?style=for-the-badge)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![IRCTC](https://img.shields.io/badge/IRCTC-Tatkal-F47216?style=for-the-badge)](https://www.irctc.co.in/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
 **Tatkal Assistant: a Chrome extension that auto-fills the IRCTC Tatkal booking form in one click — journey, passengers and contact details. You keep your password, the CAPTCHA and the PAY NOW press. An autofill helper, not a booking bot.**
 
@@ -171,6 +172,12 @@ AC classes (1A, 2A, 3A, CC) at **10:00 AM**, non-AC (SL, 2S) at **11:00 AM**, on
 [![Contributors](https://contrib.rocks/image?repo=atanucsejgec/Tatkal-Ticket-MAX)](https://github.com/atanucsejgec/Tatkal-Ticket-MAX/graphs/contributors)
 
 </div>
+
+---
+
+## 📄 License
+
+Released under the [MIT License](LICENSE).
 
 ---
 

@@ -242,7 +242,7 @@ Tatkal-Ticket-MAX/
 4. On the passenger page press **Fill passengers**, check every name and age, correct what the panel lists, and continue
 5. **Enter the CAPTCHA and pay** to finish
 
-For Tatkal, IRCTC asks for an [account verified with Aadhaar](https://indianrailways.gov.in/railwayboard/uploads/directorate/traffic_comm/Comm_Cir_2025/CC%2008%20of%202025.pdf).
+For Tatkal, IRCTC asks for an [account verified with Aadhaar](https://www.newsonair.gov.in/railways-announces-new-rules-for-tatkal-tickets-aadhaar-based-otp-authentication-must-from-july-1).
 
 ---
 

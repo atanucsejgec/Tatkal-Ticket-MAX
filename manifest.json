@@ -1,22 +1,18 @@
 {
   "manifest_version": 3,
   "name": "IRCTC Tatkal Booking Assistant",
-  "version": "1.0.0",
-  "description": "Auto-fill passenger details for faster IRCTC Tatkal ticket booking",
-  "permissions": [
-    "storage",
-    "activeTab",
-    "alarms",
-    "notifications",
-    "tabs"
-  ],
-  "host_permissions": [
-    "https://www.irctc.co.in/*"
-  ],
+  "short_name": "Tatkal Assistant",
+  "version": "2.0.0",
+  "description": "Fills your saved trip and passengers into IRCTC's own forms, and reminds you before Tatkal opens. You log in, book and pay.",
+  "minimum_chrome_version": "105",
+  "permissions": ["storage", "alarms", "notifications"],
+  "host_permissions": ["https://www.irctc.co.in/*"],
   "action": {
+    "default_title": "Tatkal Assistant",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
@@ -24,7 +20,7 @@
   "content_scripts": [
     {
       "matches": ["https://www.irctc.co.in/*"],
-      "js": ["content.js"],
+      "js": ["shared.js", "fill.js", "content.js"],
       "css": ["styles/content.css"],
       "run_at": "document_idle"
     }
@@ -34,6 +30,7 @@
   },
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   }

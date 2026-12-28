@@ -1,0 +1,15 @@
+# Keys and secrets. Chrome's "Pack extension" makes a .pem: never publish it
+.env*
+*.key
+*.pem
+
+# Packed extensions and release files
+*.crx
+*.zip
+
+# Editors and systems
+.DS_Store
+.idea/
+.vscode/
+Thumbs.db
+node_modules/

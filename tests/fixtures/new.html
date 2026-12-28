@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Stand-in for the new IRCTC site</title>
+<style>
+  body { margin: 0; font: 15px/1.4 sans-serif; } [hidden] { display: none; }
+  .field-box, .custom-dropdown-panel, .ui-datepicker, .add-passenger-dialog { border: 1px solid #aaa; }
+  .sr-only { position: absolute; clip: rect(0 0 0 0); }
+  .review-actions { display: none; }
+  @media (max-width: 1100px) { .review-actions { display: block; } .bs-summary-action { display: none; } }
+</style>
+<!-- Same ids, classes and habits as www.irctc.co.in/eticket. Hand-written, none of IRCTC's code. -->
+<body>
+<script src="/fixtures/widgets.js"></script>
+<script>
+'use strict';
+const show = (html) => document.body.append(draw(html));
+const $ = (selector, root = document) => root.querySelector(selector);
+
+function searchPage() {
+  form.date = inDays(0);
+  show(`<app-jp-input>
+    <button class="btn-login">LOGIN</button>
+    <div id="home-from-station" class="field-box" role="combobox"><span>From</span> <span class="select-placeholder">Select Source</span></div>
+    <div id="home-to-station" class="field-box" role="combobox"><span>To</span> <span class="select-placeholder">Select Destination</span></div>
+    <div id="home-travel-date" class="field-box" role="button"><span>Date</span> <span class="select-placeholder"></span></div>
+    <div class="tour-preference-fields">
+      <div class="field-box" role="combobox" aria-label="${hindi ? 'कोटा' : 'Quota'}"><span class="select-placeholder"></span></div>
+      <div class="field-box" role="combobox" aria-label="${hindi ? 'रियायत' : 'Concession'}"><span class="select-placeholder">None</span></div>
+    </div>
+    <button type="submit" class="search-btn">Search Trains</button>
+  </app-jp-input>`);
+  const closeAll = () => { for (const panel of document.querySelectorAll('.custom-dropdown-panel, .custom-dropdown-panel-quota, .custom-calendar-panel')) panel.remove(); };
+  document.addEventListener('click', closeAll);
+  const opens = (box, build) => box.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (box.querySelector('[class*=-panel]')) return;
+    closeAll();
+    const panel = build();
+    panel.addEventListener('click', (inner) => inner.stopPropagation());
+    setTimeout(() => box.append(panel), 20);
+  });
+
+  // Stations: the box opens a list with its own search field, first unfiltered and then filtered a little later.
+  for (const [id, key] of [['home-from-station', 'from'], ['home-to-station', 'to']]) {
+    const box = document.getElementById(id);
+    opens(box, () => {
+      const panel = draw('<div class="custom-dropdown-panel"><input class="station-search-input"><div class="list"></div></div>');
+      const list = (stations) => { $('.list', panel).innerHTML = stations.map((s) => `<div class="custom-option" role="option" data-code="${s.code}"><span class="option-name">${s.name}</span><span class="option-sub">${s.city}</span><span class="option-code"> ${s.code} </span></div>`).join(''); };
+      list(STATIONS.filter((s) => s.code !== 'MMCT'));
+      let wait;
+      $('input', panel).addEventListener('input', (event) => { clearTimeout(wait); wait = setTimeout(() => list(findStations(event.target.value)), 150); });
+      $('.list', panel).addEventListener('click', (event) => {
+        const station = STATIONS.find((s) => s.code === event.target.closest('.custom-option')?.dataset.code);
+        form[key] = $('.select-placeholder', box).textContent = stationText(station);
+        panel.remove();
+      });
+      return panel;
+    });
+  }
+
+  const setDate = (value) => { form.date = value; $('#home-travel-date .select-placeholder').textContent = value ? `Monday, ${slashed(value)}` : 'Select date'; };
+  setDate(form.date);
+  opens($('#home-travel-date'), () => {
+    const panel = draw('<div class="custom-calendar-panel"></div>');
+    panel.append(calendar(form.date || inDays(0), lastDayFor(form.quota), (day) => { setDate(day); panel.remove(); }));
+    return panel;
+  });
+
+  const quota = $('.tour-preference-fields [role=combobox]');
+  const setQuota = (item) => {
+    form.quota = item.code;
+    $('.select-placeholder', quota).textContent = item.label;
+    if (form.date > lastDayFor(item.code)) setDate('');
+  };
+  setQuota(QUOTAS.find((q) => q.code === (options.get('quota') ?? 'GN')));
+  opens(quota, () => {
+    const items = quotasFor(form.date);
+    const panel = draw(`<div class="custom-dropdown-panel-quota">${items.map((q) => `<div class="custom-option" role="option">${q.label}</div>`).join('')}</div>`);
+    panel.addEventListener('click', (event) => { setQuota(items.find((q) => q.label === event.target.textContent)); panel.remove(); });
+    return panel;
+  });
+
+  $('button[type=submit]').addEventListener('click', () => pressed.push('search'));
+  $('.btn-login').addEventListener('click', () => {
+    show(`<p-dialog id="newLogin"><app-login>
+      <input id="username" type="text" formcontrolname="userid"><input id="password" type="password" formcontrolname="password">
+      <button type="submit" class="button-primary">LOGIN</button>
+    </app-login></p-dialog>`);
+    $('app-login button').addEventListener('click', () => pressed.push('sign in'));
+  });
+}
+
+function trainsPage() {
+  show(`<app-train-list>${TRAINS.map((t) => `<app-train-avl-enq><div class="train-card">
+    <span class="train-number">${t.number}</span><h2 class="train-name">${t.name}</h2>
+    <ul class="train-dates">${t.classes.map((c) => `<li class="date-badge">${c}</li>`).join('')}</ul>
+    <button class="btn-availability" id="T_${t.number}">Check Availability</button>
+  </div></app-train-avl-enq>`).join('')}</app-train-list>`);
+  $('app-train-list').addEventListener('click', (event) => pressed.push(event.target.textContent.trim()));
+}
+
+function passengerPage() {
+  const max = Number(options.get('max') ?? 4);
+  show(`<app-passenger-input>
+    <div class="pf-add-passenger">
+      <button type="button" class="pf-btn pf-btn--secondary pf-add-btn">Existing Passenger</button>
+      <button type="button" class="pf-btn pf-btn--primary pf-add-btn">New Passenger</button>
+    </div>
+    <app-passenger-list><ul class="passenger-list"></ul></app-passenger-list>
+    <div class="card-section pf-contact"><button type="button" class="pf-link-btn" aria-controls="pfContactBody" aria-expanded="false">Edit</button>
+      <div id="pfContactBody" hidden><input id="additionalMobileNumber" formcontrolname="mobileNumber" type="tel"></div></div>
+    <app-booking-preferences><button type="button" class="op-toggle" aria-expanded="false">Edit</button></app-booking-preferences>
+    <app-booking-payment-preferences>
+      ${[['2', 'Pay through BHIM/UPI'], ['1', 'Pay through Credit & Debit Cards / Net Banking / Wallets']].map(([value, title], i) => `<label class="pm-option" for="payment-option-${i}"><input type="radio" name="paymentType" formcontrolname="paymentType" class="pm-radio" id="payment-option-${i}" data-value="${value}"><span class="pm-option-title">${title}</span></label>`).join('')}
+    </app-booking-payment-preferences>
+    <div class="review-actions"><button type="button" class="button-primary">Calculate Fare</button></div>
+    <div class="bs-summary-action"><button type="button" class="button-primary">Calculate Fare</button></div>
+  </app-passenger-input>`);
+
+  // Like on the real site, a card is there as soon as a name is typed. It only counts once the form is closed.
+  const drawCards = () => {
+    $('.passenger-list').innerHTML = form.passengers.filter((p) => p.name).map((p, i) => `<li class="passenger-card"><span class="passenger-name"><span class="sr-only">Passenger ${i + 1}: </span>${p.name}</span><span class="detail-item"><span class="sr-only">Age </span>${p.age}</span></li>`).join('');
+  };
+  const accepted = () => setTimeout(() => { form.insurance = true; }, 60); // every added passenger switches insurance on
+  form.insurance = false;
+  if (options.has('typed')) { form.passengers.push({ name: options.get('typed'), age: '40', gender: 'M', berth: '' }); drawCards(); accepted(); }
+
+  $('.pf-btn--secondary').addEventListener('click', () => pressed.push('existing passenger'));
+  $('.pf-btn--primary').addEventListener('click', () => {
+    pressed.push('new passenger');
+    if (form.passengers.length >= max || $('.add-passenger-dialog')) return;
+    const person = { name: '', age: '', gender: '', berth: '', nationality: 'IN', food: 'D' };
+    form.passengers.push(person);
+    const chips = (name, list) => list.map(([code, label]) => `<label class="ap-chip"><input type="radio" class="ap-chip-input" name="${name}" formcontrolname="${name}" data-code="${code}"><span>${label}</span></label>`).join('');
+    const dialog = draw(`<section role="dialog" class="ap-drawer-panel add-passenger-dialog">
+      <button type="button" class="ap-close-btn">×</button>
+      <p-autocomplete><input id="bdo-passengerName"></p-autocomplete><div id="bdo-passengerName-error" class="app-field-error"></div>
+      <input id="bdo-passengerAge" type="number" formcontrolname="passengerAge"><div id="bdo-passengerAge-error" class="app-field-error"></div>
+      <div role="radiogroup">${chips('passengerGender', hindi ? [['M', 'पुरूष '], ['F', 'महिला '], ['T', 'ट्रांसजेंडर']] : [['M', 'Male'], ['F', 'Female'], ['T', 'Transgender']])}</div>
+      <div role="radiogroup">${chips('passengerBerthChoice', options.has('chair') ? [['', 'No Preference'], ['WS', hindi ? 'खिड़की पक्ष' : 'Window Side']] : hindi ? [['', 'कोई वरीयता नहीं'], ['LB', 'निचला'], ['UB', 'अपर']] : [['', 'No Preference'], ['LB', 'Lower'], ['UB', 'Upper']])}</div>
+      ${options.has('food') ? '<p-dropdown formcontrolname="passengerFoodChoice"><div class="ui-dropdown"><span class="ui-dropdown-label">No Food/Beverages</span></div></p-dropdown>' : ''}
+      ${options.has('id') ? '<p-dropdown formcontrolname="passengerCardType"><div class="ui-dropdown"><span class="ui-dropdown-label">Select</span></div></p-dropdown><input id="bdo-passengerCardNumber" maxlength="4">' : ''}
+      <button type="button" class="ap-add-btn">Add Passenger</button>
+    </section>`);
+    $('#bdo-passengerName', dialog).addEventListener('input', (event) => { person.name = event.target.value; drawCards(); });
+    $('#bdo-passengerAge', dialog).addEventListener('input', (event) => { person.age = event.target.value; drawCards(); });
+    for (const chip of dialog.querySelectorAll('.ap-chip-input')) chip.addEventListener('change', () => { person[chip.name === 'passengerGender' ? 'gender' : 'berth'] = chip.dataset.code; });
+    const lists = {
+      passengerFoodChoice: ['food', [['V', 'Veg'], ['N', 'Non Veg'], ['D', 'No Food/Beverages']]],
+      passengerCardType: ['card', [['DRIVING_LICENSE', 'DRIVING LICENSE'], ['PANCARD', 'PAN CARD'], ['UNIQUE_ICARD', 'AADHAAR ID / VIRTUAL ID']]],
+    };
+    for (const dropdown of dialog.querySelectorAll('p-dropdown')) {
+      const [key, items] = lists[dropdown.getAttribute('formcontrolname')];
+      $('.ui-dropdown', dropdown).addEventListener('click', () => {
+        const panel = draw(`<div class="ui-dropdown-panel"><ul>${items.map(([code, label]) => `<li role="option" class="ui-dropdown-item" data-code="${code}"><span>${label}</span></li>`).join('')}</ul></div>`);
+        panel.addEventListener('click', (event) => { const item = event.target.closest('li'); person[key] = item.dataset.code; $('.ui-dropdown-label', dropdown).textContent = item.textContent; panel.remove(); });
+        setTimeout(() => dropdown.append(panel), 20);
+      });
+    }
+    $('#bdo-passengerCardNumber', dialog)?.addEventListener('input', (event) => { person.cardNumber = event.target.value; });
+    $('.ap-close-btn', dialog).addEventListener('click', () => { form.passengers.pop(); drawCards(); dialog.remove(); });
+    $('.ap-add-btn', dialog).addEventListener('click', () => {
+      pressed.push('add');
+      const wrong = !person.name ? 'Name is required' : /[^A-Za-z\s]/.test(person.name) ? 'Name should contain only alphabets and space' : '';
+      $('#bdo-passengerName-error', dialog).textContent = wrong;
+      if (wrong) return;
+      setTimeout(() => { dialog.remove(); accepted(); }, 60);
+    });
+    setTimeout(() => document.body.append(dialog), 30);
+  });
+
+  $('.pf-link-btn').addEventListener('click', (event) => { $('#pfContactBody').hidden = !$('#pfContactBody').hidden; event.target.setAttribute('aria-expanded', String(!$('#pfContactBody').hidden)); });
+  $('#additionalMobileNumber').addEventListener('input', (event) => { form.mobile = event.target.value; });
+  $('.op-toggle').addEventListener('click', (event) => {
+    const open = $('#bookingPreferencesBody');
+    event.target.setAttribute('aria-expanded', String(!open));
+    if (open) return open.remove();
+    const body = draw(`<div id="bookingPreferencesBody">
+      <input type="checkbox" id="autoUpgradationSelected" ${form.autoUpgrade ? 'checked' : ''}><label for="autoUpgradationSelected">Consider for Auto Upgradation</label>
+    </div>`);
+    $('#autoUpgradationSelected', body).addEventListener('change', (change) => { form.autoUpgrade = change.target.checked; });
+    const insurance = draw('<p-checkbox formcontrolname="travelInsuranceOpted"><div role="checkbox" class="ui-chkbox-box">□</div></p-checkbox>');
+    const box = $('.ui-chkbox-box', insurance);
+    box.addEventListener('click', () => { form.insurance = !form.insurance; box.setAttribute('aria-checked', String(form.insurance)); });
+    setTimeout(() => $('app-booking-preferences').append(body), 20);
+    setTimeout(() => { box.setAttribute('aria-checked', String(form.insurance)); if (form.passengers.length) body.append(insurance, ' I opt for Travel Insurance and accept the Terms'); }, 100);
+  });
+  for (const radio of document.querySelectorAll('.pm-radio')) radio.addEventListener('change', () => { form.payment = radio.dataset.value; });
+  for (const button of document.querySelectorAll('.button-primary')) button.addEventListener('click', () => pressed.push('calculate fare'));
+}
+
+const pages = { '/eticket/train-search': searchPage, '/eticket/booking/train-list': trainsPage, '/eticket/booking/psgninput': passengerPage };
+(pages[location.pathname] ?? (() => show(location.pathname.includes('/payment/') ? '<app-payment>Payment Method</app-payment>' : '<main>Another page</main>')))();
+if (options.has('gone')) for (const part of document.querySelectorAll(options.get('gone'))) part.remove(); // a part IRCTC has changed
+</script>
+</body>
+</html>

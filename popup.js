@@ -1,372 +1,489 @@
-document.addEventListener('DOMContentLoaded', () => {
-  // ========== Tab Navigation ==========
-  const tabs = document.querySelectorAll('.tab');
-  const tabContents = document.querySelectorAll('.tab-content');
+'use strict';
 
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      tabs.forEach(t => t.classList.remove('active'));
-      tabContents.forEach(tc => tc.classList.remove('active'));
-      tab.classList.add('active');
-      document.getElementById(`${tab.dataset.tab}-tab`).classList.add('active');
-    });
-  });
+/* The popup: the trip is entered here once, and saved while it is typed. */
+(() => {
+  const {
+    CLASSES, QUOTAS, FOODS, ID_CARDS, PAYMENTS,
+    find, maxPassengers, berthsFor, stationCode, stationName, today, addDays, showDate, clock, clean, problems,
+  } = globalThis.Tatkal;
+  const { STATIONS, completeStation } = globalThis.TatkalStations;
 
-  // ========== Timer Logic ==========
-  function updateTimers() {
-    const now = new Date();
-    const acTime = new Date(now);
-    acTime.setHours(10, 0, 0, 0);
-    const nonAcTime = new Date(now);
-    nonAcTime.setHours(11, 0, 0, 0);
+  // The trip as it is typed. clean() tidies a copy of it for saving. `visited` holds the fields whose problems
+  // may be shown: those the user has left, not those still ahead.
+  let trip;
+  let chosen = 0; // the passenger whose fields are shown
+  let kept = {}; // saved trips by name
+  let view = 'trip';
+  let tab; // the page in front
 
-    // If time has passed today, show next day
-    if (now > acTime) acTime.setDate(acTime.getDate() + 1);
-    if (now > nonAcTime) nonAcTime.setDate(nonAcTime.getDate() + 1);
+  const $ = (selector, from = document) => from.querySelector(selector);
+  const $$ = (selector, from = document) => [...from.querySelectorAll(selector)];
+  const element = (tag, className, ...content) => {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.append(...content); // strings become text, never HTML
+    return node;
+  };
 
-    const acDiff = acTime - now;
-    const nonAcDiff = nonAcTime - now;
+  // ---- The trip ----
 
-    document.getElementById('ac-timer').textContent = formatTime(acDiff);
-    document.getElementById('nonac-timer').textContent = formatTime(nonAcDiff);
+  const PASSENGER_FIELDS = ['name', 'age', 'gender', 'berth'].map((key) => `passenger.${key}`);
+  const isBlank = ({ name, age, gender }) => !name.trim() && !age && !gender;
+  const newPassenger = () => ({ ...clean({ passengers: [{}] }).passengers[0], visited: new Set() });
 
-    // Add urgent class if less than 5 minutes
-    const acEl = document.getElementById('ac-timer');
-    const nonAcEl = document.getElementById('nonac-timer');
-    if (acDiff < 300000) acEl.classList.add('urgent');
-    else acEl.classList.remove('urgent');
-    if (nonAcDiff < 300000) nonAcEl.classList.add('urgent');
-    else nonAcEl.classList.remove('urgent');
-  }
-
-  function formatTime(ms) {
-    const totalSeconds = Math.floor(ms / 1000);
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
-  }
-
-  function pad(n) {
-    return n.toString().padStart(2, '0');
-  }
-
-  setInterval(updateTimers, 1000);
-  updateTimers();
-
-  // ========== Passenger Management ==========
-  let passengerCount = 0;
-  const MAX_PASSENGERS = 4;
-
-  function addPassengerCard(data = null) {
-    if (passengerCount >= MAX_PASSENGERS) {
-      showStatus('Maximum 4 passengers allowed for Tatkal!', 'error');
-      return;
-    }
-
-    passengerCount++;
-    const card = document.createElement('div');
-    card.className = 'passenger-card';
-    card.id = `passenger-${passengerCount}`;
-    card.innerHTML = `
-      <h4>Passenger ${passengerCount}</h4>
-      <button class="remove-passenger" data-id="${passengerCount}">✕</button>
-      <div class="passenger-row">
-        <div class="form-group full-width">
-          <label>Full Name (as per ID)</label>
-          <input type="text" class="p-name" value="${data?.name || ''}" placeholder="Full name">
-        </div>
-        <div class="form-group">
-          <label>Age</label>
-          <input type="number" class="p-age" value="${data?.age || ''}" placeholder="Age" min="1" max="120">
-        </div>
-        <div class="form-group">
-          <label>Gender</label>
-          <select class="p-gender">
-            <option value="M" ${data?.gender === 'M' ? 'selected' : ''}>Male</option>
-            <option value="F" ${data?.gender === 'F' ? 'selected' : ''}>Female</option>
-            <option value="T" ${data?.gender === 'T' ? 'selected' : ''}>Transgender</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Berth Preference</label>
-          <select class="p-berth">
-            <option value="" ${!data?.berth ? 'selected' : ''}>No Preference</option>
-            <option value="LB" ${data?.berth === 'LB' ? 'selected' : ''}>Lower</option>
-            <option value="MB" ${data?.berth === 'MB' ? 'selected' : ''}>Middle</option>
-            <option value="UB" ${data?.berth === 'UB' ? 'selected' : ''}>Upper</option>
-            <option value="SL" ${data?.berth === 'SL' ? 'selected' : ''}>Side Lower</option>
-            <option value="SU" ${data?.berth === 'SU' ? 'selected' : ''}>Side Upper</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>ID Type</label>
-          <select class="p-id-type">
-            <option value="Aadhaar" ${data?.idType === 'Aadhaar' ? 'selected' : ''}>Aadhaar</option>
-            <option value="PAN" ${data?.idType === 'PAN' ? 'selected' : ''}>PAN Card</option>
-            <option value="Passport" ${data?.idType === 'Passport' ? 'selected' : ''}>Passport</option>
-            <option value="VoterID" ${data?.idType === 'VoterID' ? 'selected' : ''}>Voter ID</option>
-            <option value="DrivingLicense" ${data?.idType === 'DrivingLicense' ? 'selected' : ''}>Driving License</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>ID Number</label>
-          <input type="text" class="p-id-number" value="${data?.idNumber || ''}" placeholder="ID Number">
-        </div>
-        <div class="form-group">
-          <label>Nationality</label>
-          <select class="p-nationality">
-            <option value="IN" ${data?.nationality !== 'FO' ? 'selected' : ''}>Indian</option>
-            <option value="FO" ${data?.nationality === 'FO' ? 'selected' : ''}>Foreign</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>
-            <input type="checkbox" class="p-food" ${data?.food ? 'checked' : ''}> Veg Food (if available)
-          </label>
-        </div>
-      </div>
-    `;
-
-    document.getElementById('passenger-list').appendChild(card);
-
-    // Remove passenger handler
-    card.querySelector('.remove-passenger').addEventListener('click', function () {
-      card.remove();
-      passengerCount--;
-      renumberPassengers();
-    });
-  }
-
-  function renumberPassengers() {
-    const cards = document.querySelectorAll('.passenger-card');
-    cards.forEach((card, index) => {
-      card.querySelector('h4').textContent = `Passenger ${index + 1}`;
-    });
-    passengerCount = cards.length;
-  }
-
-  document.getElementById('add-passenger').addEventListener('click', () => addPassengerCard());
-
-  // ========== Payment Method Toggle ==========
-  document.getElementById('payment-method').addEventListener('change', function () {
-    const upiDetails = document.getElementById('upi-details');
-    upiDetails.style.display = this.value === 'upi' ? 'block' : 'none';
-  });
-
-  // ========== Collect All Data ==========
-  function collectAllData() {
-    const passengers = [];
-    document.querySelectorAll('.passenger-card').forEach(card => {
-      passengers.push({
-        name: card.querySelector('.p-name').value,
-        age: card.querySelector('.p-age').value,
-        gender: card.querySelector('.p-gender').value,
-        berth: card.querySelector('.p-berth').value,
-        idType: card.querySelector('.p-id-type').value,
-        idNumber: card.querySelector('.p-id-number').value,
-        nationality: card.querySelector('.p-nationality').value,
-        food: card.querySelector('.p-food').checked
-      });
-    });
-
+  /** Makes saved data ready for typing. There is always a passenger to type into. */
+  function prepare(saved) {
+    const passengers = saved.passengers.map((passenger) => ({ ...passenger, visited: new Set(PASSENGER_FIELDS) }));
+    const { from, to, date } = saved.journey;
     return {
-      journey: {
-        from: document.getElementById('from-station').value,
-        to: document.getElementById('to-station').value,
-        date: document.getElementById('journey-date').value,
-        class: document.getElementById('journey-class').value,
-        quota: document.getElementById('journey-quota').value,
-        trainNumber: document.getElementById('train-number').value
-      },
-      passengers: passengers,
-      contact: {
-        mobile: document.getElementById('mobile-number').value,
-        autoUpgrade: document.getElementById('auto-upgrade').checked,
-        optOutInsurance: document.getElementById('travel-insurance').checked
-      },
-      payment: {
-        method: document.getElementById('payment-method').value,
-        upiId: document.getElementById('upi-id').value
-      },
-      settings: {
-        username: document.getElementById('irctc-username').value,
-        autoFillLogin: document.getElementById('auto-fill-login').checked,
-        highlightButtons: document.getElementById('highlight-buttons').checked,
-        autoDismissAlerts: document.getElementById('auto-dismiss-alerts').checked,
-        enableSounds: document.getElementById('enable-sounds').checked
-      }
+      ...saved,
+      passengers: passengers.length ? passengers : [newPassenger()],
+      visited: new Set([
+        ...(from || to || date || saved.journey.class ? fieldsOf('trip') : []),
+        ...fieldsOf('contact'), // these may stay empty, so any problem is a wrong value
+      ]),
     };
   }
 
-  function populateForm(data) {
-    if (!data) return;
+  /** What is saved, and filled into IRCTC. */
+  function tidy() {
+    const data = clean(trip);
+    return { ...data, passengers: data.passengers.filter((passenger) => !isBlank(passenger)) };
+  }
 
-    // Journey
-    if (data.journey) {
-      document.getElementById('from-station').value = data.journey.from || '';
-      document.getElementById('to-station').value = data.journey.to || '';
-      document.getElementById('journey-date').value = data.journey.date || '';
-      document.getElementById('journey-class').value = data.journey.class || '';
-      document.getElementById('journey-quota').value = data.journey.quota || 'TQ';
-      document.getElementById('train-number').value = data.journey.trainNumber || '';
+  const saveTrip = () => chrome.storage.local.set({ irctcData: tidy() });
+
+  // ---- Fields ----
+  // A field is named after its value: "journey.from", or "passenger.name" for the passenger who is chosen.
+
+  const inputs = (name) => $$(`[name="${name}"]`);
+  const fieldsOf = (section) => $$(`#${section} [data-problem]`).map(({ dataset }) => dataset.problem);
+  const ownerOf = (name) => (name.startsWith('passenger.') ? trip.passengers[chosen] : trip);
+  const valuesOf = (part) => (part === 'passenger' ? trip.passengers[chosen] : trip[part]);
+  const visit = (names) => { for (const name of names) ownerOf(name).visited.add(name); };
+
+  function put(name, value) {
+    for (const input of inputs(name)) {
+      if (input.type === 'checkbox') input.checked = value;
+      else if (input.type === 'radio') input.checked = input.value === value;
+      else if (input.value !== value) input.value = value;
     }
+  }
 
-    // Passengers
-    if (data.passengers && data.passengers.length > 0) {
-      document.getElementById('passenger-list').innerHTML = '';
-      passengerCount = 0;
-      data.passengers.forEach(p => addPassengerCard(p));
+  /** Radio buttons for a list, each inside the label that is pressed. */
+  function choices(name, list, content) {
+    return list.map((item) => {
+      const radio = element('input', '');
+      Object.assign(radio, { type: 'radio', name, value: item.code });
+      const label = element('label', '', radio, ...content(item));
+      label.title = item.name;
+      return label;
+    });
+  }
+  const options = (list) => list.map(({ code, name }) => new Option(name, code));
+
+  // ---- Showing it ----
+
+  function show() {
+    for (const part of ['journey', 'passenger', 'contact', 'payment', 'settings']) {
+      for (const [key, value] of Object.entries(valuesOf(part))) put(`${part}.${key}`, value);
     }
+    const found = problems(clean(trip));
+    showMenu(found);
+    showTrip();
+    showPassengers(found);
+    showProblems(found);
+    $('#upi').hidden = trip.payment.method !== 'upi';
+    $('#about').textContent = {
+      passengers: `One ticket holds ${maxPassengers(trip.journey.quota)}`,
+      saved: '',
+    }[view] ?? 'Saved as you type';
+  }
 
-    // Contact
-    if (data.contact) {
-      document.getElementById('mobile-number').value = data.contact.mobile || '';
-      document.getElementById('auto-upgrade').checked = data.contact.autoUpgrade || false;
-      document.getElementById('travel-insurance').checked = data.contact.optOutInsurance !== false;
-    }
+  /** What the menu says about each part. */
+  function statuses(found) {
+    const { journey: { from, to, date, class: travelClass }, contact, payment, passengers } = trip;
+    const count = (...parts) => new Set(found
+      .map(({ field }) => field.split('.').slice(0, 2).join('.')) // so a passenger counts once
+      .filter((field) => parts.includes(field.split('.')[0]))).size;
+    const status = (left) => (left ? `${left} to do` : 'Ready');
+    return {
+      trip: from || to || date || travelClass ? status(count('journey')) : 'To fill in',
+      passengers: passengers.every(isBlank) ? 'To fill in' : status(count('passengers')),
+      contact: contact.mobile || payment.method ? status(count('contact', 'payment')) : 'Optional',
+      saved: Object.keys(kept).length || '',
+      settings: '',
+    };
+  }
 
-    // Payment
-    if (data.payment) {
-      document.getElementById('payment-method').value = data.payment.method || '';
-      document.getElementById('upi-id').value = data.payment.upiId || '';
-      if (data.payment.method === 'upi') {
-        document.getElementById('upi-details').style.display = 'block';
+  function showMenu(found) {
+    for (const [name, status] of Object.entries(statuses(found))) $(`nav [data-view=${name}] span`).textContent = status;
+  }
+
+  function board(node, { journey }, corner, below) {
+    const place = (station, empty) => {
+      const name = stationName(station);
+      const row = element('span', name ? 'place' : 'place empty', name || empty);
+      const longestWord = Math.max(...name.split(/[\s-]/).map((word) => word.length));
+      if (longestWord > 11) row.style.fontSize = `${Math.floor(200 / longestWord)}px`;
+      return row;
+    };
+    node.replaceChildren(
+      element('span', 'corner', element('span', '', corner), ' ', element('span', '', journey.class)), ' ',
+      place(journey.from, 'From'), ' ', place(journey.to, 'To'), ' ', element('span', 'day', below),
+    );
+    return node;
+  }
+
+  function showTrip() {
+    const { from, to, date, class: code, quota, trainNumber } = trip.journey;
+    const day = date ? `${showDate(date)}, ${find(QUOTAS, quota).name}` : from || to ? 'Choose the day' : 'Your trip appears here';
+    board($('#board'), trip, trainNumber, day);
+    $('#class-name').textContent = code && `: ${find(CLASSES, code).name}`;
+    showClock();
+  }
+
+  function showClock() {
+    const { title, times } = clock(clean(trip).journey);
+    $('#clock').classList.toggle('two', times.length > 1);
+    $('#clock').replaceChildren(
+      element('span', 'title', title), ' ',
+      ...times.map(({ label, time }) => element('span', 'opening', label.replace(', ', '\n'), ' ', element('strong', '', time))),
+    );
+  }
+
+  /** First names, or full names where two people share one. */
+  function shortNames() {
+    const words = trip.passengers.map(({ name }) => name.trim().split(/\s+/));
+    const same = (first) => words.filter(([other]) => other.toLowerCase() === first.toLowerCase()).length > 1;
+    return words.map(([first, ...rest], i) => {
+      if (!first) return `Passenger ${i + 1}`;
+      return same(first) ? [first, ...rest].join(' ') : first;
+    });
+  }
+
+  function showPassengers(found) {
+    const { passengers, journey } = trip;
+    const names = shortNames();
+    const head = (i) => element('i', 'head', passengers[i].name.trim() ? names[i][0].toUpperCase() : String(i + 1));
+
+    $$('#people button:not(#add)').forEach((button) => button.remove());
+    $('#add').before(...passengers.map((passenger, i) => {
+      const button = element('button', '', head(i), ' ', element('span', '', names[i]));
+      Object.assign(button, { type: 'button', title: passenger.name, onclick: () => choose(i) });
+      if (i === chosen) button.setAttribute('aria-current', 'true');
+      if (found.some(({ field }) => field.startsWith(`passengers.${i}.`)) && !isBlank(passenger)) {
+        button.classList.add('unfinished');
+        button.setAttribute('aria-description', 'Not finished');
       }
-    }
+      return button;
+    }));
+    $('#add').hidden = passengers.length >= maxPassengers(journey.quota);
 
-    // Settings
-    if (data.settings) {
-      document.getElementById('irctc-username').value = data.settings.username || '';
-      document.getElementById('auto-fill-login').checked = data.settings.autoFillLogin !== false;
-      document.getElementById('highlight-buttons').checked = data.settings.highlightButtons !== false;
-      document.getElementById('auto-dismiss-alerts').checked = data.settings.autoDismissAlerts !== false;
-      document.getElementById('enable-sounds').checked = data.settings.enableSounds || false;
+    // The places of the coach, and who has asked for which.
+    const places = berthsFor(journey.class);
+    const placeOf = ({ berth }) => (places.includes(berth) ? berth : '');
+    $('#wish').textContent = `Place for ${names[chosen]}`;
+    $('.coach').hidden = places.includes('WS');
+    for (const label of $$('[data-berth]')) {
+      const { berth } = label.dataset;
+      label.hidden = berth !== '' && !places.includes(berth);
+      const figures = passengers.flatMap((passenger, i) => {
+        if (placeOf(passenger) !== berth) return [];
+        const figure = element('span', i === chosen ? 'figure me' : 'figure', head(i), element('span', 'name', names[i]));
+        figure.title = passenger.name;
+        return [figure];
+      });
+      const seats = () => Array.from({ length: Math.max(maxPassengers(journey.quota), figures.length) }, (_, i) => element('span', 'pane', figures[i] ?? ''));
+      $('.on-it', label).replaceChildren(...(berth === 'WS' ? seats() : figures));
+    }
+    const wish = passengers[chosen].berth;
+    if (wish !== placeOf(passengers[chosen])) put('passenger.berth', null); // a berth this class does not have
+
+    const { nationality } = passengers[chosen];
+    $('#show-id').textContent = nationality === 'FO' ? 'Foreign' : 'Indian';
+    $('#remove').textContent = `Remove ${names[chosen]}`;
+    $('#remove').hidden = passengers.length === 1 && isBlank(passengers[0]);
+  }
+
+  function showProblems(found) {
+    for (const node of $$('[data-problem]')) {
+      const name = node.dataset.problem;
+      const field = name.replace(/^passenger\./, `passengers.${chosen}.`);
+      const visited = name === 'passengers' || ownerOf(name).visited.has(name);
+      const problem = visited ? found.find((one) => one.field === field)?.message : '';
+      const headsUp = !problem && visited && unknownStation(name);
+      node.textContent = problem || headsUp || '';
+      node.classList.toggle('heads-up', Boolean(headsUp));
+      for (const input of inputs(name)) input.setAttribute('aria-invalid', String(Boolean(problem)));
     }
   }
 
-  // ========== Save Data ==========
-  document.getElementById('save-data').addEventListener('click', () => {
-    const data = collectAllData();
-    chrome.storage.local.set({ irctcData: data }, () => {
-      showStatus('✅ All data saved successfully!', 'success');
-    });
-  });
-
-  // ========== Load Saved Data ==========
-  chrome.storage.local.get(['irctcData'], (result) => {
-    if (result.irctcData) {
-      populateForm(result.irctcData);
-    } else {
-      // Add one empty passenger card by default
-      addPassengerCard();
-    }
-  });
-
-  // ========== Auto-Fill Button ==========
-  document.getElementById('auto-fill').addEventListener('click', () => {
-    const data = collectAllData();
-
-    // Save first
-    chrome.storage.local.set({ irctcData: data }, () => {
-      // Send message to content script
-      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (tabs[0]) {
-          const url = tabs[0].url || '';
-          if (!url.includes('irctc.co.in')) {
-            showStatus('⚠️ Please open IRCTC website first!', 'error');
-            return;
-          }
-
-          chrome.tabs.sendMessage(tabs[0].id, {
-            action: 'AUTO_FILL',
-            data: data
-          }, (response) => {
-            if (chrome.runtime.lastError) {
-              showStatus('⚠️ Please refresh the IRCTC page and try again.', 'error');
-            } else if (response && response.success) {
-              showStatus('🚀 Auto-fill completed! Check the page.', 'success');
-            } else {
-              showStatus('⚠️ Partial fill. Some fields may need manual input.', 'info');
-            }
-          });
-        }
-      });
-    });
-  });
-
-  // ========== Profile Management ==========
-  function loadProfileList() {
-    chrome.storage.local.get(['profiles'], (result) => {
-      const profiles = result.profiles || {};
-      const select = document.getElementById('load-profile');
-      select.innerHTML = '<option value="">Load Profile...</option>';
-      Object.keys(profiles).forEach(name => {
-        const option = document.createElement('option');
-        option.value = name;
-        option.textContent = name;
-        select.appendChild(option);
-      });
-    });
+  function unknownStation(name) {
+    if (name !== 'journey.from' && name !== 'journey.to') return '';
+    const code = stationCode(trip.journey[name.split('.')[1]]);
+    return code && !STATIONS.some((station) => station.code === code) ? `Not in our list. IRCTC will look for the code ${code}.` : '';
   }
 
-  document.getElementById('save-profile').addEventListener('click', () => {
-    const profileName = document.getElementById('profile-name').value.trim();
-    if (!profileName) {
-      showStatus('Please enter a profile name!', 'error');
+  // ---- Changing it ----
+
+  const main = $('main');
+
+  main.addEventListener('input', ({ target }) => {
+    const [part, key] = target.name.split('.');
+    if (!key) return; // the name for a saved trip
+    const from = $('.figure.me').getBoundingClientRect();
+    valuesOf(part)[key] = target.type === 'checkbox' ? target.checked : target.value;
+    hideNotice();
+    saveTrip();
+    show();
+    if (target.name === 'passenger.berth') slide($('.figure.me'), from);
+  });
+
+  /** Moves a passenger from the old place to the new one. */
+  function slide(figure, from) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = figure.getBoundingClientRect();
+    figure.animate(
+      [{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` }, { transform: 'none' }],
+      { duration: 180, easing: 'ease-out' },
+    );
+  }
+
+  // Leaving a field tidies its text and may bring up a message. While the mouse button is down that has to wait:
+  // the message would push the button that is being pressed away from under the pointer, and the press would be lost.
+  let pressing = false;
+  addEventListener('pointerdown', () => { pressing = true; }, true);
+  for (const end of ['pointerup', 'pointercancel']) {
+    addEventListener(end, () => { pressing = false; setTimeout(show); }, true);
+  }
+  const showSoon = () => { if (!pressing) show(); };
+
+  main.addEventListener('change', ({ target }) => {
+    const [part, key] = target.name.split('.');
+    if (!key) return;
+    const values = valuesOf(part);
+    if (part === 'journey' && (key === 'from' || key === 'to')) values[key] = completeStation(values[key]);
+    const data = clean(trip);
+    values[key] = (part === 'passenger' ? data.passengers[chosen] : data[part])[key];
+    saveTrip();
+    showSoon();
+  });
+
+  main.addEventListener('focusin', ({ target }) => {
+    // Somebody who changes a value that is right is not told that it is wrong until they are done.
+    if (target.name?.includes('.') && target.getAttribute('aria-invalid') !== 'true') ownerOf(target.name).visited.delete(target.name);
+  });
+  main.addEventListener('focusout', ({ target }) => {
+    if (!target.name?.includes('.')) return;
+    visit([target.name]);
+    showSoon();
+  });
+
+  function open(name) {
+    if (name !== view) visit(fieldsOf(view));
+    view = name;
+    for (const section of $$('main > section')) section.hidden = section.id !== name;
+    for (const button of $$('nav button')) {
+      if (button.dataset.view === name) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
+    $('#title').textContent = $(`nav [data-view=${name}]`).firstChild.data.trim();
+    show();
+  }
+  for (const button of $$('nav button')) button.addEventListener('click', () => { hideNotice(); open(button.dataset.view); });
+
+  /** Opens what still has to be filled in. */
+  function openUnfinished() {
+    const [part] = problems(clean(trip))[0]?.field.split('.') ?? ['journey'];
+    open({ journey: 'trip', passengers: 'passengers' }[part] ?? 'contact');
+  }
+
+  $('#swap').addEventListener('click', () => {
+    const { journey } = trip;
+    [journey.from, journey.to] = [journey.to, journey.from];
+    saveTrip();
+    show();
+  });
+
+  // ---- Passengers ----
+
+  function choose(i) {
+    visit(PASSENGER_FIELDS); // of the one before
+    chosen = i;
+    show();
+    $$('#people button')[i].focus();
+  }
+
+  $('#add').addEventListener('click', () => {
+    visit(PASSENGER_FIELDS);
+    chosen = trip.passengers.push(newPassenger()) - 1;
+    show();
+    $('[name="passenger.name"]').focus();
+  });
+
+  $('#remove').addEventListener('click', ({ detail }) => {
+    if (detail > 1) return; // the second half of a double-click would take the next passenger too
+    const { name } = trip.passengers[chosen];
+    withUndo(`${name.trim() || shortNames()[chosen]} was removed.`, () => {
+      trip.passengers.splice(chosen, 1);
+      if (!trip.passengers.length) trip.passengers.push(newPassenger());
+      chosen = Math.min(chosen, trip.passengers.length - 1);
+    });
+    $('#notice button').focus();
+  });
+
+  $('#show-id').addEventListener('click', ({ target }) => {
+    const card = $('#id-card');
+    card.hidden = !card.hidden;
+    target.setAttribute('aria-expanded', String(!card.hidden));
+    card.scrollIntoView({ block: 'nearest' });
+  });
+
+  // ---- Saved trips ----
+
+  function showKept() {
+    const names = Object.keys(kept).sort((a, b) => a.localeCompare(b));
+    $('#none-kept').hidden = names.length > 0;
+    $('#kept').replaceChildren(...names.map((name) => {
+      const data = clean(kept[name]);
+      const people = data.passengers.length;
+      const action = (className, label, onClick) => {
+        const button = element('button', className, label);
+        Object.assign(button, { type: 'button', onclick: onClick });
+        button.setAttribute('aria-description', name);
+        return button;
+      };
+      return element('li', '',
+        board(element('div', 'board'), data, name, `${people} ${people === 1 ? 'passenger' : 'passengers'}`), ' ',
+        element('div', 'actions',
+          action('quiet', 'Use this trip', () => useTrip(name, data)), ' ',
+          action('quiet danger', 'Delete', () => deleteTrip(name))));
+    }));
+  }
+
+  $('#keep').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const field = $('[name="keep-as"]');
+    const name = field.value.trim().replace(/\s+/g, ' ');
+    if (!name) {
+      notice('Give the trip a name first.');
+      field.focus();
       return;
     }
-    const data = collectAllData();
-    chrome.storage.local.get(['profiles'], (result) => {
-      const profiles = result.profiles || {};
-      profiles[profileName] = data;
-      chrome.storage.local.set({ profiles }, () => {
-        showStatus(`✅ Profile "${profileName}" saved!`, 'success');
-        loadProfileList();
-      });
+    withUndo(Object.hasOwn(kept, name) ? `“${name}” was replaced.` : `“${name}” is saved.`, () => {
+      kept = { ...kept, [name]: tidy() };
     });
+    field.value = '';
   });
 
-  document.getElementById('load-profile').addEventListener('change', function () {
-    const profileName = this.value;
-    if (!profileName) return;
-    chrome.storage.local.get(['profiles'], (result) => {
-      const profiles = result.profiles || {};
-      if (profiles[profileName]) {
-        document.getElementById('passenger-list').innerHTML = '';
-        passengerCount = 0;
-        populateForm(profiles[profileName]);
-        document.getElementById('profile-name').value = profileName;
-        showStatus(`📂 Profile "${profileName}" loaded!`, 'success');
-      }
+  function useTrip(name, data) {
+    withUndo(`“${name}” is your trip now.`, () => {
+      const username = data.settings.username || trip.settings.username; // the other settings are not part of a trip
+      trip = prepare({ ...data, settings: { ...trip.settings, username } });
+      chosen = 0;
     });
+    openUnfinished();
+  }
+
+  function deleteTrip(name) {
+    withUndo(`“${name}” was deleted.`, () => {
+      kept = Object.fromEntries(Object.entries(kept).filter(([other]) => other !== name));
+    });
+    $('#notice button').focus();
+  }
+
+  // ---- Messages ----
+
+  function notice(text, undo) {
+    const [message, button] = $('#notice').children;
+    message.textContent = text;
+    button.hidden = !undo;
+    button.onclick = undo;
+    $('#notice').hidden = false;
+  }
+  const hideNotice = () => { $('#notice').hidden = true; };
+
+  /** Does something, says so, and offers the way back. */
+  function withUndo(text, action) {
+    const before = { trip: structuredClone(trip), kept, chosen };
+    const store = () => {
+      chrome.storage.local.set({ irctcData: tidy(), profiles: kept });
+      showKept();
+      show();
+    };
+    action();
+    store();
+    notice(text, () => {
+      ({ trip, kept, chosen } = before);
+      store();
+      hideNotice();
+    });
+  }
+
+  $('#try').addEventListener('click', () => {
+    chrome.runtime.sendMessage({ action: 'TEST_NOTIFICATION' });
+    notice('A reminder is on its way.');
   });
 
-  document.getElementById('delete-profile').addEventListener('click', () => {
-    const profileName = document.getElementById('load-profile').value;
-    if (!profileName) {
-      showStatus('Select a profile to delete!', 'error');
+  // ---- The main button ----
+
+  $('#go').addEventListener('click', async () => {
+    const say = (text) => { $('#say').textContent = text; };
+    if (!tab) {
+      await chrome.runtime.sendMessage({ action: 'OPEN_IRCTC' });
+      window.close();
       return;
     }
-    chrome.storage.local.get(['profiles'], (result) => {
-      const profiles = result.profiles || {};
-      delete profiles[profileName];
-      chrome.storage.local.set({ profiles }, () => {
-        showStatus(`🗑️ Profile "${profileName}" deleted!`, 'success');
-        loadProfileList();
-      });
-    });
+    const data = tidy();
+    const { trip: tripStatus, passengers } = statuses([]);
+    if (tripStatus === 'To fill in' && passengers === 'To fill in') {
+      say('Enter your trip first. Then one press fills it in.');
+      open('trip');
+      return;
+    }
+    try {
+      await chrome.tabs.sendMessage(tab.id, { action: 'AUTO_FILL', data });
+      window.close();
+    } catch { // the page was open before the extension was installed or updated
+      say('Refresh the IRCTC page once, then try again.');
+    }
   });
 
-  loadProfileList();
+  // ---- Start ----
 
-  // ========== Status Message ==========
-  function showStatus(message, type) {
-    const el = document.getElementById('status-message');
-    el.textContent = message;
-    el.className = `status-message ${type}`;
-    setTimeout(() => {
-      el.className = 'status-message';
-    }, 4000);
+  async function start() {
+    const tomorrow = addDays(today(), 1);
+    $('#days').append(...choices(
+      'journey.date',
+      Array.from({ length: 5 }, (_, i) => addDays(tomorrow, i)).map((date) => ({ code: date, name: showDate(date) })),
+      ({ name }) => { const [weekday, day, month] = name.split(' '); return [weekday, ' ', element('b', '', day), ' ', month]; },
+    ));
+    $('#classes').append(...choices('journey.class', CLASSES, ({ code }) => [code]));
+    $('#payments').append(...choices('payment.method', PAYMENTS, ({ name }) => [name]));
+    $('[type=date]').min = today();
+    $('[name="journey.quota"]').append(...options(QUOTAS));
+    $('[name="passenger.food"]').append(...options(FOODS));
+    $('[name="passenger.idType"]').append(...options(ID_CARDS));
+    $('#stations').append(...STATIONS.map(({ text, also }) => {
+      const option = element('option', '');
+      option.value = text;
+      if (also) option.label = also;
+      return option;
+    }));
+
+    const { irctcData, profiles } = await chrome.storage.local.get(['irctcData', 'profiles']);
+    trip = prepare(clean(irctcData));
+    kept = profiles ?? {};
+    showKept();
+    openUnfinished();
+    setInterval(showClock, 1000);
+
+    // The address of a page is only visible to the extension when it is IRCTC's.
+    const [front] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (front?.url?.startsWith('https://www.irctc.co.in/')) tab = front;
+    $('#go').textContent = tab ? 'Fill this page' : 'Open IRCTC';
   }
-});
+
+  start();
+})();

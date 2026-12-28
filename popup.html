@@ -1,188 +1,183 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IRCTC Tatkal Assistant</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Tatkal Assistant</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <div class="container">
+  <!-- The coach from the outside: where it goes, when booking opens, what is left to do. -->
+  <aside>
+    <div id="board" class="board"></div>
+    <div id="clock" class="clock" role="timer"></div>
+    <nav aria-label="Parts of the booking">
+      <button type="button" data-view="trip">Trip <span></span></button>
+      <button type="button" data-view="passengers">Passengers <span></span></button>
+      <button type="button" data-view="contact">Contact and payment <span></span></button>
+      <button type="button" data-view="saved">Saved trips <span></span></button>
+      <button type="button" data-view="settings">Settings <span></span></button>
+    </nav>
+    <p id="say" role="status"></p>
+    <button type="button" id="go"></button>
+  </aside>
+
+  <main aria-labelledby="title">
     <header>
-      <h1>🚂 Tatkal Booking Assistant</h1>
-      <p class="subtitle">Fill once, book instantly!</p>
+      <h1 id="title"></h1>
+      <div role="status"><p id="notice" hidden><span></span> <button type="button">Undo</button></p></div>
+      <small id="about"></small>
     </header>
 
-    <!-- Tatkal Timer -->
-    <div class="timer-section">
-      <h3>⏰ Tatkal Opens In</h3>
-      <div class="timer-row">
-        <div class="timer-block">
-          <span class="timer-label">AC Classes (10:00 AM)</span>
-          <span id="ac-timer" class="timer-value">--:--:--</span>
+    <section id="trip">
+      <div class="route">
+        <label class="field">From
+          <input name="journey.from" list="stations" placeholder="Name or code" autocomplete="off" spellcheck="false">
+          <small data-problem="journey.from"></small>
+        </label>
+        <button type="button" id="swap" aria-label="Swap From and To" title="Swap From and To">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 2v13M2 12l3 3 3-3M13 16V3M10 6l3-3 3 3"/></svg>
+        </button>
+        <label class="field">To
+          <input name="journey.to" list="stations" placeholder="Name or code" autocomplete="off" spellcheck="false">
+          <small data-problem="journey.to"></small>
+        </label>
+      </div>
+      <fieldset>
+        <legend>Day of travel</legend>
+        <div class="days">
+          <span id="days"></span>
+          <label class="field other">Another day<input type="date" name="journey.date"></label>
         </div>
-        <div class="timer-block">
-          <span class="timer-label">Non-AC (11:00 AM)</span>
-          <span id="nonac-timer" class="timer-value">--:--:--</span>
+        <small data-problem="journey.date"></small>
+      </fieldset>
+      <fieldset>
+        <legend>Class<span id="class-name"></span></legend>
+        <div id="classes" class="plates"></div>
+        <small data-problem="journey.class"></small>
+      </fieldset>
+      <div class="pair">
+        <label class="field">Quota<select name="journey.quota"></select></label>
+        <label class="field">Train number, if you know it
+          <input name="journey.trainNumber" inputmode="numeric" placeholder="5 digits" autocomplete="off">
+          <small data-problem="journey.trainNumber"></small>
+        </label>
+      </div>
+      <p class="hint">One press on IRCTC’s search page fills the search, and one on the passenger page fills everybody. Sign in 5 minutes early. The CAPTCHA and the payment stay yours.</p>
+    </section>
+
+    <section id="passengers" hidden>
+      <div id="people"><button type="button" id="add"><span>Add passenger</span></button></div>
+      <small data-problem="passengers"></small>
+      <div class="person">
+        <label class="field">Name, as on the ID<input name="passenger.name" autocomplete="off" spellcheck="false"></label>
+        <label class="field">Age<input name="passenger.age" inputmode="numeric" autocomplete="off"></label>
+        <fieldset>
+          <legend>Gender</legend>
+          <div class="genders">
+            <label><input type="radio" name="passenger.gender" value="F">Female</label>
+            <label><input type="radio" name="passenger.gender" value="M">Male</label>
+            <label title="Transgender"><input type="radio" name="passenger.gender" value="T" aria-label="Transgender">Trans</label>
+          </div>
+        </fieldset>
+        <p class="problems">
+          <small data-problem="passenger.name"></small>
+          <small data-problem="passenger.age"></small>
+          <small data-problem="passenger.gender"></small>
+          <small data-problem="passenger.berth"></small>
+        </p>
+      </div>
+
+      <!-- The coach cut open. A press on a place gives it to the passenger who is chosen. -->
+      <fieldset class="places">
+        <legend id="wish"></legend>
+        <div class="coach">
+          <div class="bunks">
+            <label data-berth="UB"><input type="radio" name="passenger.berth" value="UB"><b>Upper</b> <span class="on-it"></span></label>
+            <label data-berth="MB"><input type="radio" name="passenger.berth" value="MB"><b>Middle</b> <span class="on-it"></span></label>
+            <label data-berth="LB"><input type="radio" name="passenger.berth" value="LB"><b>Lower</b> <span class="on-it"></span></label>
+          </div>
+          <div class="ladder"></div>
+          <div class="bunks">
+            <label data-berth="SU"><input type="radio" name="passenger.berth" value="SU"><b>Side upper</b> <span class="on-it"></span></label>
+            <label data-berth="SL"><input type="radio" name="passenger.berth" value="SL"><b>Side lower</b> <span class="on-it"></span></label>
+          </div>
         </div>
-      </div>
-    </div>
+        <label class="windows" data-berth="WS"><input type="radio" name="passenger.berth" value="WS"><b>Window seat</b> <span class="on-it"></span></label>
+        <label class="platform" data-berth=""><input type="radio" name="passenger.berth" value=""><b>No preference</b> <small>IRCTC chooses</small> <span class="on-it"></span></label>
+      </fieldset>
 
-    <!-- Tab Navigation -->
-    <div class="tabs">
-      <button class="tab active" data-tab="journey">Journey</button>
-      <button class="tab" data-tab="passengers">Passengers</button>
-      <button class="tab" data-tab="payment">Payment</button>
-      <button class="tab" data-tab="settings">Settings</button>
-    </div>
-
-    <!-- Journey Details Tab -->
-    <div id="journey-tab" class="tab-content active">
-      <div class="form-group">
-        <label for="from-station">From Station</label>
-        <input type="text" id="from-station" placeholder="e.g., NEW DELHI - NDLS">
-      </div>
-      <div class="form-group">
-        <label for="to-station">To Station</label>
-        <input type="text" id="to-station" placeholder="e.g., MUMBAI CENTRAL - MMCT">
-      </div>
-      <div class="form-group">
-        <label for="journey-date">Journey Date</label>
-        <input type="date" id="journey-date">
-      </div>
-      <div class="form-group">
-        <label for="journey-class">Class</label>
-        <select id="journey-class">
-          <option value="">Select Class</option>
-          <option value="1A">First AC (1A)</option>
-          <option value="2A">Second AC (2A)</option>
-          <option value="3A">Third AC (3A)</option>
-          <option value="3E">Third AC Economy (3E)</option>
-          <option value="SL">Sleeper (SL)</option>
-          <option value="CC">AC Chair Car (CC)</option>
-          <option value="2S">Second Sitting (2S)</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label for="journey-quota">Quota</label>
-        <select id="journey-quota">
-          <option value="TQ">Tatkal</option>
-          <option value="PT">Premium Tatkal</option>
-          <option value="GN">General</option>
-          <option value="LD">Ladies</option>
-          <option value="SS">Senior Citizen</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label for="train-number">Preferred Train Number (optional)</label>
-        <input type="text" id="train-number" placeholder="e.g., 12952">
-      </div>
-    </div>
-
-    <!-- Passengers Tab -->
-    <div id="passengers-tab" class="tab-content">
-      <div id="passenger-list">
-        <!-- Passenger entries will be added here -->
-      </div>
-      <button id="add-passenger" class="btn btn-secondary">
-        ➕ Add Passenger (Max 4 for Tatkal)
-      </button>
-
-      <div class="form-group" style="margin-top: 15px;">
-        <label for="mobile-number">Mobile Number</label>
-        <input type="tel" id="mobile-number" placeholder="10-digit mobile number" maxlength="10">
-      </div>
-      <div class="form-group">
-        <label>
-          <input type="checkbox" id="auto-upgrade"> Auto Upgrade
-        </label>
-      </div>
-      <div class="form-group">
-        <label>
-          <input type="checkbox" id="travel-insurance" checked> Opt out of Travel Insurance
-        </label>
-      </div>
-    </div>
-
-    <!-- Payment Tab -->
-    <div id="payment-tab" class="tab-content">
-      <div class="form-group">
-        <label for="payment-method">Preferred Payment Method</label>
-        <select id="payment-method">
-          <option value="">Select Method</option>
-          <option value="upi">UPI / BHIM</option>
-          <option value="irctc-ipay">IRCTC iPayment</option>
-          <option value="cards">Credit/Debit Card</option>
-          <option value="netbanking">Net Banking</option>
-          <option value="wallet">Wallet</option>
-        </select>
-      </div>
-      <div id="upi-details" class="payment-details" style="display:none;">
-        <div class="form-group">
-          <label for="upi-id">UPI ID</label>
-          <input type="text" id="upi-id" placeholder="yourname@upi">
+      <div class="foot">
+        <label class="field">Food on the train<select name="passenger.food"></select></label>
+        <div class="field"><span id="id-label">Nationality and ID</span>
+          <button type="button" id="show-id" class="select" aria-expanded="false" aria-controls="id-card" aria-describedby="id-label"></button>
         </div>
+        <button type="button" id="remove" class="quiet danger"></button>
       </div>
-      <div class="info-box">
-        ⚠️ For security, we don't store card details. Only payment method preference is saved.
-      </div>
-    </div>
-
-    <!-- Settings Tab -->
-    <div id="settings-tab" class="tab-content">
-      <div class="form-group">
-        <label for="irctc-username">IRCTC Username</label>
-        <input type="text" id="irctc-username" placeholder="Your IRCTC username">
-      </div>
-      <div class="form-group">
-        <label>
-          <input type="checkbox" id="auto-fill-login" checked> Auto-fill login username
+      <div id="id-card" hidden>
+        <label class="field">Nationality
+          <select name="passenger.nationality"><option value="IN">Indian</option><option value="FO">Foreign</option></select>
         </label>
+        <label class="field for-indians">ID card<select name="passenger.idType"></select></label>
+        <label class="field for-indians">Last 4 characters of the ID<input name="passenger.idNumber" autocomplete="off" spellcheck="false"></label>
+        <p class="hint for-indians">IRCTC asks Indians for this only on trains to and from Nepal.</p>
+        <p class="hint for-foreigners">On IRCTC, choose the country and enter the passport yourself.</p>
       </div>
-      <div class="form-group">
-        <label>
-          <input type="checkbox" id="highlight-buttons" checked> Highlight booking buttons
-        </label>
-      </div>
-      <div class="form-group">
-        <label>
-          <input type="checkbox" id="auto-dismiss-alerts" checked> Auto-dismiss IRCTC alerts
-        </label>
-      </div>
-      <div class="form-group">
-        <label>
-          <input type="checkbox" id="enable-sounds"> Enable sound alerts
-        </label>
-      </div>
+    </section>
 
-      <!-- Profile Management -->
-      <h3>Saved Profiles</h3>
-      <div class="form-group">
-        <label for="profile-name">Profile Name</label>
-        <input type="text" id="profile-name" placeholder="e.g., Family Trip Delhi-Mumbai">
+    <section id="contact" hidden>
+      <label class="field narrow">Mobile number for the ticket
+        <input type="tel" name="contact.mobile" autocomplete="off">
+        <small data-problem="contact.mobile"></small>
+        <small>Leave it empty to use the number of your IRCTC account.</small>
+      </label>
+      <div class="checks">
+        <label class="check"><input type="checkbox" name="contact.optOutInsurance">No travel insurance</label>
+        <label class="check"><input type="checkbox" name="contact.autoUpgrade">Accept a free upgrade if a higher class has room</label>
       </div>
-      <div class="profile-actions">
-        <button id="save-profile" class="btn btn-primary">💾 Save as Profile</button>
-        <select id="load-profile">
-          <option value="">Load Profile...</option>
-        </select>
-        <button id="delete-profile" class="btn btn-danger">🗑️ Delete</button>
+      <fieldset>
+        <legend>Pay with</legend>
+        <div id="payments" class="plates"></div>
+      </fieldset>
+      <label id="upi" class="field narrow">UPI ID
+        <input name="payment.upiId" placeholder="name@bank" autocomplete="off" spellcheck="false">
+        <small data-problem="payment.upiId"></small>
+        <small>A button on the payment page copies it for you.</small>
+      </label>
+      <p class="hint">You pay on IRCTC yourself. Card numbers, PINs and passwords are never saved.</p>
+    </section>
+
+    <section id="saved" hidden>
+      <form id="keep">
+        <label class="field">Keep this trip under a name<input name="keep-as" placeholder="Home for Diwali" autocomplete="off"></label>
+        <button class="second">Keep trip</button>
+      </form>
+      <ul id="kept"></ul>
+      <p id="none-kept" class="hint">Keep a trip you book often: the stations, the class and everybody who travels. Next time you only choose the day.</p>
+    </section>
+
+    <section id="settings" hidden>
+      <label class="field narrow">IRCTC user name
+        <input name="settings.username" autocomplete="off" spellcheck="false">
+        <small>The password is never asked for, typed or saved.</small>
+      </label>
+      <div class="checks">
+        <label class="check"><input type="checkbox" name="settings.autoFillLogin">Type my user name when I sign in</label>
+        <label class="check"><input type="checkbox" name="settings.highlightButtons">Mark the button that comes next on the page</label>
+        <label class="check"><input type="checkbox" name="settings.reminders">Remind me when Tatkal opens, and 5 minutes before</label>
+        <label class="check"><input type="checkbox" name="settings.enableSounds">Play a sound with a reminder</label>
       </div>
-    </div>
+      <div class="try">
+        <button type="button" id="try" class="second">Try a reminder</button>
+        <p class="hint">Nothing appears? Allow notifications from Chrome in the settings of your computer.</p>
+      </div>
+      <p class="hint"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> fills the IRCTC page without opening this window. Everything you enter stays in this browser.</p>
+    </section>
+  </main>
 
-    <!-- Action Buttons -->
-    <div class="action-buttons">
-      <button id="save-data" class="btn btn-primary btn-large">💾 Save All Data</button>
-      <button id="auto-fill" class="btn btn-success btn-large">🚀 AUTO-FILL NOW</button>
-    </div>
-
-    <div id="status-message" class="status-message"></div>
-
-    <footer>
-      <p>⚡ Tip: Open IRCTC before Tatkal time, save details, then click AUTO-FILL!</p>
-    </footer>
-  </div>
-
+  <datalist id="stations"></datalist>
+  <script src="shared.js"></script>
+  <script src="stations.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

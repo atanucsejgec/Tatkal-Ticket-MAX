@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Stand-in for the classic IRCTC site</title>
+<style>
+  body { margin: 0; font: 15px/1.4 sans-serif; } [hidden] { display: none; }
+  .ui-dropdown, .ui-autocomplete-panel, .ui-datepicker { border: 1px solid #aaa; }
+</style>
+<!-- Same ids, classes and habits as www.irctc.co.in/nget. Hand-written, none of IRCTC's code. -->
+<body>
+<script src="/fixtures/widgets.js"></script>
+<script>
+'use strict';
+const show = (html) => document.body.append(draw(html));
+const $ = (selector, root = document) => root.querySelector(selector);
+
+function searchPage() {
+  form.date = inDays(0);
+  show(`<app-jp-input>
+    <a class="loginText">LOGIN</a>
+    <p-autocomplete formcontrolname="origin" class="ng-invalid"><span class="ui-autocomplete"><input id="origin" role="searchbox"></span></p-autocomplete>
+    <p-autocomplete formcontrolname="destination" class="ng-invalid"><span class="ui-autocomplete"><input id="destination" role="searchbox"></span></p-autocomplete>
+    <p-calendar formcontrolname="journeyDate"><input type="text" id="jDate"></p-calendar>
+    <p-dropdown id="journeyClass"><div class="ui-dropdown"><span class="ui-dropdown-label">All Classes</span></div></p-dropdown>
+    <p-dropdown id="journeyQuota"><div class="ui-dropdown"><span class="ui-dropdown-label"></span></div></p-dropdown>
+    <button type="submit" class="search_btn train_Search">Search Trains</button>
+  </app-jp-input>`);
+
+  // Stations: text that was only typed is not a station. The list opens late, and only under the field that has the cursor.
+  for (const [id, key] of [['origin', 'from'], ['destination', 'to']]) {
+    const input = document.getElementById(id);
+    let wait;
+    input.addEventListener('input', () => {
+      form[key] = '';
+      clearTimeout(wait);
+      wait = setTimeout(() => {
+        if (document.activeElement !== input) return;
+        $('.ui-autocomplete-panel', input.parentNode)?.remove();
+        const found = findStations(input.value);
+        const list = draw(`<div class="ui-autocomplete-panel"><ul class="ui-autocomplete-items">
+          <li role="option" class="ui-autocomplete-list-item">----- Journeys -----</li>
+          <li role="option" class="ui-autocomplete-list-item" data-code="HWH">HOWRAH JN - HWH (KOLKATA)\nWEST BENGAL</li>
+          <li role="option" class="ui-autocomplete-list-item">----- Stations -----</li>
+          ${found.map((s) => `<li role="option" class="ui-autocomplete-list-item" data-code="${s.code}">${stationText(s)}\n${s.city}</li>`).join('')}
+        </ul></div>`);
+        list.addEventListener('click', (event) => {
+          const station = STATIONS.find((s) => s.code === event.target.dataset.code);
+          if (!station) return;
+          input.value = form[key] = stationText(station);
+          list.remove();
+        });
+        input.parentNode.append(list);
+      }, 100);
+    });
+  }
+
+  // Date: typed text is ignored, as on IRCTC. Only a click in the calendar counts.
+  const date = $('#jDate');
+  const setDate = (value) => { form.date = value; date.value = value && slashed(value); };
+  setDate(form.date);
+  date.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if ($('.ui-datepicker')) return;
+    $('p-calendar').append(calendar(form.date || inDays(0), lastDayFor(form.quota), (day) => { setDate(day); $('.ui-datepicker').remove(); }));
+  });
+  document.addEventListener('click', () => $('.ui-datepicker')?.remove());
+
+  // Class and quota are drawn lists, not <select>.
+  const dropdown = (id, items, choose) => $(`#${id} .ui-dropdown`).addEventListener('click', () => {
+    const open = $(`#${id} .ui-dropdown-panel`);
+    if (open) return open.remove();
+    const panel = draw(`<div class="ui-dropdown-panel"><ul>${items().map((item) => `<li role="option" class="ui-dropdown-item" data-code="${item.code}"><span>${item.label}</span></li>`).join('')}</ul></div>`);
+    panel.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const code = event.target.closest('li').dataset.code;
+      panel.remove();
+      choose(items().find((item) => item.code === code));
+    });
+    setTimeout(() => $(`#${id}`).append(panel), 20);
+  });
+  const CLASSES = [['', 'All Classes'], ['1A', 'AC First Class (1A) '], ['2A', 'AC 2 Tier (2A)'], ['3A', 'AC 3 Tier (3A)'], ['3E', 'AC 3 Economy (3E)'], ['SL', 'Sleeper (SL)']].map(([code, label]) => ({ code, label }));
+  dropdown('journeyClass', () => CLASSES, (item) => { form.class = item.code; $('#journeyClass .ui-dropdown-label').textContent = item.label; });
+  const setQuota = (quota) => {
+    form.quota = quota.code;
+    $('#journeyQuota .ui-dropdown-label').textContent = quota.label;
+    if (form.date > lastDayFor(quota.code)) setDate('');
+  };
+  setQuota(QUOTAS.find((q) => q.code === (options.get('quota') ?? 'GN')));
+  dropdown('journeyQuota', () => quotasFor(form.date), setQuota);
+
+  $('button[type=submit]').addEventListener('click', () => pressed.push('search'));
+  $('.loginText').addEventListener('click', loginPopup);
+}
+
+function loginPopup() {
+  show(`<p-dialog id="login_header_disable"><app-login>
+    <input type="text" formcontrolname="userid" placeholder="User Name">
+    <input type="password" formcontrolname="password" placeholder="Password">
+    <input type="text" formcontrolname="captcha">
+    <button type="submit" class="search_btn train_Search">SIGN IN</button>
+  </app-login></p-dialog>`);
+  $('app-login button').addEventListener('click', () => pressed.push('sign in'));
+}
+
+function trainsPage() {
+  // Like on the real site, the parts of a train float, so that only the box around them has a size.
+  show(`<app-train-list>${TRAINS.map((t) => `<div class="bull-back border-all" style="float: left; width: 100%"><app-train-avl-enq><div style="float: left">
+    <div class="train-heading"><strong> ${t.name} (${t.number})</strong></div>
+    <table><tr>${t.classes.map((c) => `<td><div class="pre-avl"><strong>AC 3 Tier (${c})</strong></div></td>`).join('')}</tr></table>
+    <button class="btnDefault train_Search">Book Now</button><button class="btnDefault" id="T_${t.number}">OTHER DATES</button>
+  </div></app-train-avl-enq></div>`).join('')}</app-train-list>`);
+  $('app-train-list').addEventListener('click', (event) => pressed.push(event.target.textContent.trim()));
+}
+
+function passengerPage() {
+  const max = Number(options.get('max') ?? 4);
+  const food = options.has('food');
+  form.mobile = '9000000001';
+  form.payment = '1';
+  show(`<app-passenger-input>
+    <div class="rows"></div>
+    <div class="zeroPadding pull-left"><a tabindex="0" class="add"><span class="prenext">${hindi ? '+ यात्री जोड़ें' : '+ Add Passenger'}</span><span class="prenext">${hindi ? '/ बर्थ के साथ शिशु जोड़ें' : '/ Add Infant With Berth'}</span></a></div>
+    <div class="zeroPadding text-right"><a tabindex="0" class="infant"><span class="prenext">+ Add Infant Without Berth</span></a></div>
+    <input type="text" id="mobileNumber" formcontrolname="mobileNumber" value="9000000001">
+    ${options.has('noupgrade') ? '' : '<input type="checkbox" id="autoUpgradation" formcontrolname="autoUpgradationSelected"><label for="autoUpgradation">Consider for Auto Upgradation.</label>'}
+    ${[['true', 'Yes, and I accept the terms & conditions'], ['false', "No, I don't want travel insurance"]].map(([value, label]) => `<label for="ins-${value}"><p-radiobutton id="ins-${value}" formcontrolname="travelInsuranceOpted" value="${value}"><div class="ui-radiobutton"><input type="radio" name="ins" value="${value}" hidden><div role="radio" class="ui-radiobutton-box" aria-checked="${value === 'true'}">○</div></div></p-radiobutton> ${label}</label>`).join('')}
+    ${[['2', 'Pay through BHIM/UPI'], ['1', 'Pay through Credit & Debit Cards / Net Banking / Wallets']].map(([value, label]) => `<label for="${value}"><p-radiobutton id="${value}" formcontrolname="paymentType"><div class="ui-radiobutton"><input type="radio" name="paymentType" value="${value}" hidden><div role="radio" class="ui-radiobutton-box" aria-checked="${value === '1'}">○</div></div></p-radiobutton> ${label}</label>`).join('')}
+    <button type="submit" class="train_Search btnDefault">Continue</button>
+  </app-passenger-input>`);
+
+  const addRow = (name = '') => {
+    if (form.passengers.length >= max) return;
+    const person = { name, age: null, gender: '', berth: '', food: 'D', nationality: 'IN' };
+    form.passengers.push(person);
+    const row = draw(`<app-passenger>
+      <p-autocomplete formcontrolname="passengerName"></p-autocomplete>
+      <input type="number" formcontrolname="passengerAge">
+      <select formcontrolname="passengerGender"><option value="">Gender</option><option value="M">Male</option><option value="F">Female</option><option value="T">Transgender</option></select>
+      <select formcontrolname="passengerNationality"><option value="">Nationality</option><option value="IN" selected>India</option><option value="NP">Nepal</option></select>
+      <select formcontrolname="passengerBerthChoice"><option value="">No Preference</option>${options.has('chair') ? '<option value="WS">Window Side</option>' : '<option value="LB">Lower</option><option value="UB">Upper</option>'}</select>
+      ${food ? '<select formcontrolname="passengerFoodChoice"><option value="D">Catering Service Option*</option><option value="V">Veg</option><option value="N">Non Veg</option><option value="D">No Food/Beverages</option></select>' : ''}
+      ${options.has('id') ? '<select formcontrolname="passengerCardType"><option value="NULL_IDCARD">Select ID Card</option><option value="PANCARD">PAN CARD</option><option value="UNIQUE_ICARD">AADHAAR ID</option></select><input type="text" formcontrolname="passengerCardNumber" maxlength="4">' : ''}
+      <app-control-messages></app-control-messages>
+    </app-passenger>`);
+    const bind = (name, key) => { const field = $(`[formcontrolname=${name}]`, row); field?.addEventListener(field.matches('select') ? 'change' : 'input', (event) => { person[key] = event.target.value; }); };
+    bind('passengerAge', 'age'); bind('passengerGender', 'gender'); bind('passengerBerthChoice', 'berth');
+    bind('passengerNationality', 'nationality'); bind('passengerCardType', 'card'); bind('passengerCardNumber', 'cardNumber'); bind('passengerFoodChoice', 'food');
+    const nameBox = draw(`<span class="ui-autocomplete"><input type="text" maxlength="60" value="${name}"></span>`);
+    nameBox.addEventListener('input', (event) => {
+      person.name = event.target.value;
+      $('app-control-messages', row).textContent = /[^A-Za-z\s]/.test(person.name) ? 'Name should contain only alphabets and space' : '';
+    });
+    $('.rows').append(row);
+    setTimeout(() => $('p-autocomplete', row).append(nameBox), 20); // the row is there first, its name box a moment later
+  };
+  addRow(options.get('typed') ?? '');
+  $('.add').addEventListener('click', () => { pressed.push('add'); setTimeout(addRow, 20); });
+  $('.infant').addEventListener('click', () => pressed.push('infant'));
+  $('#mobileNumber').addEventListener('input', (event) => { form.mobile = event.target.value; });
+  $('#autoUpgradation')?.addEventListener('change', (event) => { form.autoUpgrade = event.target.checked; });
+  for (const box of document.querySelectorAll('.ui-radiobutton-box')) {
+    box.addEventListener('click', () => {
+      const radio = box.closest('p-radiobutton');
+      for (const other of document.querySelectorAll(`p-radiobutton[formcontrolname=${radio.getAttribute('formcontrolname')}] [role=radio]`)) other.setAttribute('aria-checked', String(other === box));
+      const value = $('input', radio).value;
+      if (radio.getAttribute('formcontrolname') === 'paymentType') form.payment = value; else form.insurance = value === 'true';
+    });
+  }
+  $('button[type=submit]').addEventListener('click', () => pressed.push('continue'));
+}
+
+const pages = { '/nget/train-search': searchPage, '/nget/booking/train-list': trainsPage, '/nget/booking/psgninput': passengerPage };
+(pages[location.pathname] ?? (() => show(location.pathname.includes('/payment/') ? '<app-payment>Payment Methods</app-payment>' : '<main>Another page</main>')))();
+if (options.has('gone')) for (const part of document.querySelectorAll(options.get('gone'))) part.remove(); // a part IRCTC has changed
+</script>
+</body>
+</html>
